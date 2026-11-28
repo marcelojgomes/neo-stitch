@@ -1,5 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
+# dependencies = ["pillow"]
 # ///
 """O lado do Claude no canvas: ler a fila, ler o contexto de um nó, responder, criar e marcar.
 

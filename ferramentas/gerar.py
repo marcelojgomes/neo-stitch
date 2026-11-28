@@ -1,5 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
+# dependencies = ["pillow"]
 # ///
 """Gera as imagens de um pedido (OpenRouter /api/v1/images) e as pendura no canvas.
 

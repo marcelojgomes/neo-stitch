@@ -1,5 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
+# dependencies = ["pillow"]
 # ///
 """Importa os protótipos do JarvisOS (20-jarvisOS/prototipos) como o projeto "JarvisOS" (prefixo JAR).
 

@@ -1,5 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
+# dependencies = ["pillow"]
 # ///
 """Servidor local do Neo Stitch: a API do canvas + os arquivos dos projetos + o app compilado (app/dist).
 
@@ -33,6 +34,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
 import re
 import queue
 import subprocess
@@ -141,7 +143,10 @@ def abrir_pasta_impl(h, m, corpo):
     d = B.pasta(slug) / 'impl' / img / v
     if not d.is_dir():
         raise Erro('A pasta desta versão não existe.')
-    subprocess.run(['open', str(d)], check=False)
+    if hasattr(os, 'startfile'):
+        os.startfile(str(d))  # Windows
+    else:
+        subprocess.run(['open' if sys.platform == 'darwin' else 'xdg-open', str(d)], check=False)
     return {'ok': True}
 
 

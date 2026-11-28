@@ -1,5 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
+# dependencies = ["pillow"]
 # ///
 """Gera vídeos a partir de uma imagem (image-to-video) em um ou vários modelos do OpenRouter, em paralelo.
 

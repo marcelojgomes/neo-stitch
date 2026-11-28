@@ -11,7 +11,29 @@ Contrato dos nós: .claude/skills/neo-stitch/modelo.md. Toda escrita passa por `
 """
 from __future__ import annotations
 
-import fcntl
+try:
+    import fcntl
+except ImportError:  # Windows: shim com msvcrt (trava exclusiva, bloqueante)
+    import msvcrt, time
+
+    class fcntl:  # noqa: N801
+        LOCK_EX, LOCK_UN = 1, 8
+
+        @staticmethod
+        def flock(f, op):
+            f.seek(0)
+            if op == 8:
+                try:
+                    msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+                except OSError:
+                    pass
+                return
+            while True:
+                try:
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                    return
+                except OSError:
+                    time.sleep(0.05)
 import hashlib
 import json
 import os
@@ -456,7 +478,20 @@ def gravar_chave(nome: str, valor: str) -> None:
     os.replace(tmp, ENV)
 
 
-CHROME = Path('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
+def _achar_chrome() -> Path:
+    cand = [Path('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')]
+    for var in ('PROGRAMFILES', 'PROGRAMFILES(X86)', 'LOCALAPPDATA'):
+        base = os.environ.get(var)
+        if base:
+            cand += [Path(base) / 'Google/Chrome/Application/chrome.exe', Path(base) / 'Microsoft/Edge/Application/msedge.exe']
+    for nome in ('google-chrome', 'chromium', 'chromium-browser', 'chrome', 'msedge'):
+        achado = shutil.which(nome)
+        if achado:
+            cand.append(Path(achado))
+    return next((c for c in cand if c.exists()), cand[0])
+
+
+CHROME = _achar_chrome()
 
 
 def captura_velha(d: Path) -> bool:
@@ -479,8 +514,9 @@ def capturar(d: Path, url: str) -> bool:
     if not CHROME.exists():
         return False
     w, h = (medidas(d / 'reference.png') if (d / 'reference.png').exists() else None) or (1536, 864)
+    d = d.resolve()
     tmp = d / '.captura-tmp.png'
-    with tempfile.TemporaryDirectory() as perfil:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as perfil:
         try:
             subprocess.run([str(CHROME), '--headless=new', '--hide-scrollbars', '--mute-audio', '--no-first-run', '--no-default-browser-check',
                             f'--user-data-dir={perfil}', f'--window-size={w},{h}', '--virtual-time-budget=6000',
@@ -491,7 +527,7 @@ def capturar(d: Path, url: str) -> bool:
     if not tmp.exists() or tmp.stat().st_size < 1000:
         tmp.unlink(missing_ok=True)
         return False
-    subprocess.run(['sips', '-Z', '1280', str(tmp)], capture_output=True)   # o cartão tem 720 px: 1280 basta
+    _reduzir_png(tmp, 1280)   # o cartão tem 720 px: 1280 basta
     os.replace(tmp, d / 'captura.png')
     return True
 
@@ -525,14 +561,51 @@ def enfileirar(slug: str, id_: str, acao: str) -> None:
 
 # ---------- arquivos ----------
 
+def _tem_sips() -> bool:
+    return shutil.which('sips') is not None
+
+
+def _reduzir_png(arq: Path, lado: int) -> None:
+    if _tem_sips():
+        subprocess.run(['sips', '-Z', str(lado), str(arq)], capture_output=True)
+        return
+    from PIL import Image  # noqa: PLC0415
+    with Image.open(arq) as im:
+        im.thumbnail((lado, lado))
+        im.save(arq, 'PNG')
+
+
+def converter_png(origem: Path, destino: Path) -> None:
+    if _tem_sips():
+        subprocess.run(['sips', '-s', 'format', 'png', str(origem), '--out', str(destino)], capture_output=True, check=True)
+        return
+    from PIL import Image  # noqa: PLC0415
+    with Image.open(origem) as im:
+        im.save(destino, 'PNG')
+
+
 def miniatura(origem: Path, destino: Path, lado: int = 640) -> None:
-    """JPEG reduzido com o sips do macOS (sem dependências)."""
+    """JPEG reduzido (sips no macOS; Pillow nos outros sistemas)."""
     destino.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(['sips', '-s', 'format', 'jpeg', '-s', 'formatOptions', '82', '-Z', str(lado), str(origem),
-                    '--out', str(destino)], capture_output=True, check=True)
+    if _tem_sips():
+        subprocess.run(['sips', '-s', 'format', 'jpeg', '-s', 'formatOptions', '82', '-Z', str(lado), str(origem),
+                        '--out', str(destino)], capture_output=True, check=True)
+        return
+    from PIL import Image  # noqa: PLC0415
+    with Image.open(origem) as im:
+        im = im.convert('RGB')
+        im.thumbnail((lado, lado))
+        im.save(destino, 'JPEG', quality=82)
 
 
 def medidas(arquivo: Path) -> tuple[int, int] | None:
+    if not _tem_sips():
+        try:
+            from PIL import Image  # noqa: PLC0415
+            with Image.open(arquivo) as im:
+                return im.size
+        except Exception:  # noqa: BLE001
+            return None
     r = subprocess.run(['sips', '-g', 'pixelWidth', '-g', 'pixelHeight', str(arquivo)], capture_output=True, text=True)
     w = re.search(r'pixelWidth:\s*(\d+)', r.stdout)
     h = re.search(r'pixelHeight:\s*(\d+)', r.stdout)

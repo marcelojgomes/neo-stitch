@@ -1,5 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
+# dependencies = ["pillow"]
 # ///
 """Monta <pasta>/index.html: a comparação dos vídeos gerados pelo gerar_video.py (todos tocando juntos, sem som).
 
