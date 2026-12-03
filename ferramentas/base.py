@@ -521,8 +521,10 @@ def capturar(d: Path, url: str) -> bool:
             subprocess.run([str(CHROME), '--headless=new', '--hide-scrollbars', '--mute-audio', '--no-first-run', '--no-default-browser-check',
                             f'--user-data-dir={perfil}', f'--window-size={w},{h}', '--virtual-time-budget=6000',
                             '--use-angle=swiftshader', '--enable-unsafe-swiftshader', f'--screenshot={tmp}', url],
-                           capture_output=True, timeout=90)
-        except (OSError, subprocess.TimeoutExpired):
+                           capture_output=True, timeout=180)   # WebGL sem GPU (SwiftShader) leva ~100 s numa página 3D
+        except subprocess.TimeoutExpired:
+            pass   # páginas com WebGL animando: o Chrome grava o print mas não fecha sozinho; vale o print se ele existir
+        except OSError:
             return False
     if not tmp.exists() or tmp.stat().st_size < 1000:
         tmp.unlink(missing_ok=True)
